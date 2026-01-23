@@ -297,6 +297,33 @@ export const AgentConfigSchema = z.object({
 });
 
 // ============================================================================
+// Jira Integration Configuration
+// ============================================================================
+
+export const JiraConfigSchema = z.object({
+  /** Jira Cloud URL (required) */
+  JIRA_URL: z.string().url().describe('Jira Cloud URL'),
+
+  /** Jira user email for authentication */
+  JIRA_EMAIL: z.string().email().describe('Jira user email'),
+
+  /** Jira API token */
+  JIRA_API_TOKEN: z.string().min(1).describe('Jira API token'),
+
+  /** Jira project key */
+  JIRA_PROJECT_KEY: z.string().min(1).optional().default('IT'),
+
+  /** Jira issue type */
+  JIRA_ISSUE_TYPE: z.string().min(1).optional().default('Task'),
+
+  /** Allow insecure TLS connections (for testing only) */
+  JIRA_ALLOW_INSECURE: z
+    .string()
+    .optional()
+    .transform((val) => val === 'true'),
+});
+
+// ============================================================================
 // External API Keys
 // ============================================================================
 
@@ -511,6 +538,50 @@ export function validateOAuthConfig(env: NodeJS.ProcessEnv): {
   }
 
   return { valid: true, config: result.data, warnings };
+}
+
+/**
+ * Validate Jira configuration
+ */
+export function validateJiraConfig(env: NodeJS.ProcessEnv): {
+  valid: boolean;
+  config?: z.infer<typeof JiraConfigSchema>;
+  error?: EnvValidationError;
+} {
+  const result = JiraConfigSchema.safeParse(env);
+
+  if (!result.success) {
+    const suggestions: string[] = [];
+    const missingFields: string[] = [];
+
+    for (const error of result.error.errors) {
+      const field = error.path[0] as string;
+      if (error.code === 'invalid_type' && error.received === 'undefined') {
+        missingFields.push(field);
+      }
+    }
+
+    if (missingFields.includes('JIRA_URL')) {
+      suggestions.push('Set JIRA_URL to your Jira Cloud URL (e.g., https://yourcompany.atlassian.net)');
+    }
+    if (missingFields.includes('JIRA_EMAIL')) {
+      suggestions.push('Set JIRA_EMAIL to your Jira user email');
+    }
+    if (missingFields.includes('JIRA_API_TOKEN')) {
+      suggestions.push('Set JIRA_API_TOKEN to your Jira API token (create at https://id.atlassian.com/manage-profile/security/api-tokens)');
+    }
+
+    return {
+      valid: false,
+      error: new EnvValidationError(
+        'Invalid Jira configuration',
+        result.error.errors,
+        suggestions
+      ),
+    };
+  }
+
+  return { valid: true, config: result.data };
 }
 
 /**

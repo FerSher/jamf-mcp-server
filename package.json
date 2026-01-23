@@ -33,7 +33,9 @@
     "agent:example": "tsx examples/agent-example.ts",
     "agent:demo": "tsx examples/agent-demo.ts",
     "document:env": "tsx src/cli/document-environment.ts",
-    "document:env:prod": "node dist/cli/document-environment.js"
+    "document:env:prod": "node dist/cli/document-environment.js",
+    "compliance:jira-report": "tsx src/cli/compliance-jira-report.ts",
+    "compliance:jira-report:prod": "node dist/cli/compliance-jira-report.js"
   },
   "keywords": [
     "mcp",

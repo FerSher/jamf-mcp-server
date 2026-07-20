@@ -26,6 +26,15 @@ const __dirname = path.dirname(__filename);
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
+// Device names to exclude from the compliance report (e.g. shared/demo devices
+// not assigned to an employee). Configurable via COMPLIANCE_EXCLUDE_DEVICES as a
+// comma-separated list; defaults to the DRINKS-Demo device. Matching is
+// case-insensitive and trims surrounding whitespace.
+const EXCLUDED_DEVICE_NAMES: string[] = (process.env.COMPLIANCE_EXCLUDE_DEVICES ?? 'DRINKS-Demo')
+  .split(',')
+  .map((name) => name.trim().toLowerCase())
+  .filter((name) => name.length > 0);
+
 interface CLIOptions {
   days: number;
   dryRun: boolean;
@@ -123,7 +132,19 @@ async function runComplianceCheck(
   print(`Running compliance check (threshold: ${daysThreshold} days)...`);
 
   // Get all computers using searchComputers for better field mapping
-  const allComputers = await jamfClient.searchComputers('', 10000);
+  const rawComputers = await jamfClient.searchComputers('', 10000);
+
+  // Exclude devices that shouldn't count toward compliance (e.g. demo/shared
+  // devices not assigned to an employee). Skips them entirely so they don't
+  // appear in the report or affect the compliant/non-compliant totals.
+  const allComputers = rawComputers.filter(
+    (computer) => !EXCLUDED_DEVICE_NAMES.includes((computer.name || '').trim().toLowerCase())
+  );
+  const excludedCount = rawComputers.length - allComputers.length;
+  if (excludedCount > 0) {
+    print(`Excluding ${excludedCount} device(s) from report: ${EXCLUDED_DEVICE_NAMES.join(', ')}`);
+  }
+
   const now = new Date();
   const cutoffDate = new Date(now.getTime() - daysThreshold * 24 * 60 * 60 * 1000);
 

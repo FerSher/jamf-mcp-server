@@ -579,7 +579,7 @@ export class JamfApiClientHybrid {
       if (axiosError.response?.status === 403) {
         logger.info('Modern API search returned 403, trying Classic API...');
       } else {
-        logger.debug('Modern API search failed, falling back to Classic API', {
+        logger.warn('Modern API search failed, falling back to Classic API', {
           error: error instanceof Error ? error.message : String(error),
           status: axiosError.response?.status
         });

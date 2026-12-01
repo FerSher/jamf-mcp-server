@@ -19,6 +19,9 @@ import * as dotenv from 'dotenv';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { print, printError, printWarn } from './output.js';
+import { findDevicesMissingCheckIn } from './compliance-report-validation.js';
+import { buildSkipAlertText, sendSkipAlert } from './compliance-skip-alert.js';
+import * as os from 'os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,6 +69,10 @@ Environment Variables Required:
   JIRA_API_TOKEN        Jira API token
   JIRA_PROJECT_KEY      Jira project key (e.g., IT)
   JIRA_ISSUE_TYPE       Jira issue type (default: Task)
+
+Optional:
+  IT_ALERTS_SLACK_WEBHOOK  Slack incoming webhook; posts an alert when the
+                           report is skipped for missing check-in data
 
 Examples:
   # Run with default 30-day threshold
@@ -332,6 +339,36 @@ async function main(): Promise<void> {
 
   // Print summary
   printReportSummary(reportData);
+
+  // Refuse to file a report built on missing check-in data. A device without a
+  // check-in date counts as non-compliant, so an incomplete Jamf response would
+  // otherwise produce a ticket listing every device.
+  const missingCheckIn = findDevicesMissingCheckIn(reportData);
+  if (missingCheckIn.length > 0) {
+    printError(
+      `Jamf returned no usable check-in date for ${missingCheckIn.length} device(s): ` +
+      `${missingCheckIn.slice(0, 10).join(', ')}${missingCheckIn.length > 10 ? ', ...' : ''}`
+    );
+    printError('Jira ticket NOT created. Check the Jamf API log lines above for the failed request.');
+
+    const alertText = buildSkipAlertText({
+      missing: missingCheckIn,
+      totalDevices: reportData.totalDevices,
+      host: os.hostname(),
+    });
+    if (options.dryRun) {
+      printWarn('Dry-run mode: #it-alerts NOT notified. The alert would read:');
+      print(alertText);
+    } else {
+      const alert = await sendSkipAlert(process.env.IT_ALERTS_SLACK_WEBHOOK, alertText);
+      if (alert.sent) {
+        print('Posted skip alert to #it-alerts.');
+      } else {
+        printWarn(`Could not notify #it-alerts: ${alert.reason}`);
+      }
+    }
+    process.exit(1);
+  }
 
   // Create Jira ticket
   if (options.dryRun) {
